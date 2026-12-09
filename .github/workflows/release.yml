@@ -2,13 +2,13 @@ name: Release
 run-name: Release v${{ inputs.version }}
 
 # Run from the Actions tab with a version: bumps pyproject.toml on main,
-# tags it, publishes to PyPI and creates the GitHub release with notes
-# generated from the merged pull requests.
+# tags it, publishes to PyPI with the PYPI_PASSWORD API token secret and
+# creates the GitHub release with notes generated from the merged PRs.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release (e.g. 3.1.0)"
+        description: "Version to release (e.g. 4.0.0)"
         required: true
         type: string
 
@@ -54,10 +54,8 @@ jobs:
   publish:
     needs: tag
     runs-on: ubuntu-24.04
-    environment: pypi
     permissions:
       contents: write  # create the GitHub release
-      id-token: write  # PyPI trusted publishing, no stored password
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -78,6 +76,7 @@ jobs:
       - name: Publish distribution to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
         with:
+          password: ${{ secrets.PYPI_PASSWORD }}
           skip-existing: true  # lets a failed later step be re-run
 
       - name: Create GitHub release
