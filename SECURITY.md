@@ -4,22 +4,11 @@
 
 | Version | Supported          |
 |---------|--------------------|
-| 3.x.x   | :white_check_mark: |
-| 2.x.x   | :x:                |
-| 1.x.x   | :x:                |
-| < 1.0   | :x:                |
+| 4.x.x   | :white_check_mark: |
+| < 4.0   | :x:                |
 
 ## Reporting a Vulnerability
 
-Submit your vulnerability report to the [GitHub Issues](../../issues) page.
+Please do not report vulnerabilities in public issues. Report them privately through [GitHub private vulnerability reporting](https://github.com/hamidfzm/Flask-HTMLmin/security/advisories/new) instead.
 
-When submitting a vulnerability report, please include the following information:
-
-- A detailed description of the vulnerability.
-- Steps to reproduce the vulnerability.
-- Potential solutions and fixes.
-- Any other relevant information (e.g. logs, screenshots, etc.).
-- Your name and contact information (optional).
-- Your preferred method of contact (e.g. email, phone number, etc.).
-- Your preferred level of confidentiality (e.g. public disclosure, private disclosure, etc.).
-- Any other relevant information.
+Include a description of the vulnerability, steps to reproduce it, the affected versions, and a suggested fix if you have one. You will get a reply as soon as possible, and the fix will be released before the details are made public.

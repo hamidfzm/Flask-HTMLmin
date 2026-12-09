@@ -1,0 +1,113 @@
+name: Release
+run-name: Release v${{ inputs.version }}
+
+# Run from the Actions tab with a version: bumps pyproject.toml on main,
+# tags it, publishes to PyPI with the PYPI_PASSWORD API token secret and
+# creates the GitHub release with notes generated from the merged PRs.
+# If the publish job fails after the tag is pushed, use "Re-run failed
+# jobs": a new dispatch stops on the existing tag.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (e.g. 4.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  tag:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      # keeps git credentials: this job pushes the bump commit and tag
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1  # zizmor: ignore[artipacked]
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Validate version
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid version '$VERSION', expected X.Y.Z"
+            exit 1
+          fi
+          CURRENT=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
+          if [ -z "$CURRENT" ]; then
+            echo "::error::No version line found in pyproject.toml"
+            exit 1
+          fi
+          if [ "$(printf '%s\n%s\n' "$CURRENT" "$VERSION" | sort -V | head -n1)" != "$CURRENT" ]; then
+            echo "::error::$VERSION is lower than the current version $CURRENT"
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::Tag v$VERSION already exists"
+            exit 1
+          fi
+
+      - name: Bump version and check the build
+        run: |
+          sed -i "s/^version = \".*\"/version = \"$VERSION\"/" pyproject.toml
+          if ! grep -qx "version = \"$VERSION\"" pyproject.toml; then
+            echo "::error::Version bump did not apply to pyproject.toml"
+            exit 1
+          fi
+          pip install build twine
+          python -m build
+          twine check --strict dist/*
+
+      - name: Commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pyproject.toml
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: bump version to $VERSION"
+            git push origin HEAD
+          fi
+          git tag "v$VERSION"
+          git push origin "v$VERSION"
+
+  publish:
+    needs: tag
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write  # create the GitHub release
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: v${{ inputs.version }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Build distribution
+        run: |
+          pip install build
+          python -m build
+
+      - name: Publish distribution to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          password: ${{ secrets.PYPI_PASSWORD }}
+          skip-existing: true  # lets a failed later step be re-run
+          attestations: false  # not available with token auth
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" dist/* --title "v$VERSION" --generate-notes --verify-tag

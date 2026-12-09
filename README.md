@@ -2,13 +2,17 @@
 Flask-HTMLmin
 =============
 [![PyPI version](https://badge.fury.io/py/Flask-HTMLmin.svg)](https://badge.fury.io/py/Flask-HTMLmin)
-![Supported Python Versions](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg)
+![Supported Python Versions](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue.svg)
 [![License](https://img.shields.io/badge/License-BSD%203--Clause-orange.svg)](LICENSE)
-![tests](https://github.com/hamidfzm/Flask-HTMLmin/workflows/tests/badge.svg)
-[![codecov](https://codecov.io/gh/hamidfzm/Flask-HTMLmin/branch/master/graph/badge.svg)](https://codecov.io/gh/hamidfzm/Flask-HTMLmin)
+[![tests](https://github.com/hamidfzm/Flask-HTMLmin/actions/workflows/tests.yml/badge.svg)](https://github.com/hamidfzm/Flask-HTMLmin/actions/workflows/tests.yml)
+[![codecov](https://codecov.io/gh/hamidfzm/Flask-HTMLmin/branch/main/graph/badge.svg)](https://codecov.io/gh/hamidfzm/Flask-HTMLmin)
 
 Minify flask `text/html` mime type responses.
 Just add `MINIFY_HTML = True` to your deployment config to minify HTML and text responses of your flask application.
+If minification fails for a response, the original response is served and a warning is logged.
+Streamed HTML responses are read in full before minifying; mark routes that must stream with `@htmlmin.exempt`.
+
+Requires Python 3.11+ and Flask 3.1.3+. Safe under threaded, multi-process and async (`async def` view) deployments.
 
 
 Installation
@@ -29,7 +33,7 @@ Or alternatively, you can download the repository and install it manually by doi
 
     git clone git@github.com:hamidfzm/Flask-HTMLmin.git
     cd Flask-HTMLmin
-    python setup.py install
+    pip install .
 
 
 Example
@@ -66,11 +70,18 @@ if __name__ == '__main__':
     app.run()
 ```
 
+Development
+-----------
+
+    pip install -e . --group dev
+    pytest
+    flake8 flask_htmlmin test.py
+
+
 TODO
 ----
 - [x] Test cases
 - [x] Route (or URL rule) exemption
-- [x] Caching (in progress)
 - [x] Minify inline CSS
 - [ ] Minify inline Javascript
 - [ ] Type hints

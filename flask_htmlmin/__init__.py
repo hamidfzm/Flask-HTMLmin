@@ -6,7 +6,7 @@ import cssmin
 import re
 
 
-class HTMLMIN(object):
+class HTMLMIN:
     def __init__(self, app=None, **kwargs):
         self.app = app
         if app is not None:
@@ -23,8 +23,7 @@ class HTMLMIN(object):
         self.opts = default_options
 
         self._exempt_routes = set()
-        self._html_minify = Minifier(
-            **default_options)
+        Minifier(**default_options)  # fail fast on invalid options
 
     def init_app(self, app):
         app.config.setdefault('MINIFY_HTML', False)
@@ -45,31 +44,33 @@ class HTMLMIN(object):
         minify response html to decrease traffic
         """
 
-        if response.content_type == u'text/html; charset=utf-8':
+        if response.content_type == 'text/html; charset=utf-8':
             endpoint = request.endpoint or ''
             view_func = current_app.view_functions.get(endpoint, None)
             name = (
-                '%s.%s' % (view_func.__module__, view_func.__name__)
+                f'{view_func.__module__}.{view_func.__name__}'
                 if view_func else ''
             )
             if name in self._exempt_routes:
                 return response
 
             response.direct_passthrough = False
-            if self.disable_css_min:
-                response.set_data(
-                    self._html_minify.minify(response.get_data(as_text=True))
-                )
-            else:
-                response.set_data(
-                    self._css_minify(
-                      self._html_minify.minify(
-                           response.get_data(as_text=True)
-                       )
-                     )
-                )
-
-            return response
+            # read outside the try: errors from the app's own (streamed)
+            # body must still surface as errors, not as an empty 200
+            body = response.get_data()
+            try:
+                # one Minifier per response: it holds parser state and is
+                # not thread-safe (#18)
+                html = Minifier(**self.opts).minify(body.decode())
+                if not self.disable_css_min:
+                    html = self._css_minify(html)
+            except Exception:
+                # minifying is best effort, never turn a page into a 500
+                current_app.logger.warning(
+                    'Flask-HTMLmin: minification failed for %s, '
+                    'serving unminified', request.path, exc_info=True)
+                return response
+            response.set_data(html)
         return response
 
     def _css_minify(self, response):
@@ -99,7 +100,7 @@ class HTMLMIN(object):
             k = out[i+j:].find('"')
             css = out[i+j:i+j+k+1]
             out2 += out[0:i+j] + re.sub(r";+\s*(?=(\"|\'))", "",
-                                        self._min_css(css), re.I | re.M)
+                                        self._min_css(css))
             out = out[i+j+k+1:]
         out2 += out
         return out2
@@ -122,7 +123,7 @@ class HTMLMIN(object):
         """
         decorator to mark a view as exempt from htmlmin.
         """
-        name = '%s.%s' % (obj.__module__, obj.__name__)
+        name = f'{obj.__module__}.{obj.__name__}'
 
         @wraps(obj)
         def __inner(*a, **k):
