@@ -55,18 +55,20 @@ class HTMLMIN:
                 return response
 
             response.direct_passthrough = False
+            # read outside the try: errors from the app's own (streamed)
+            # body must still surface as errors, not as an empty 200
+            body = response.get_data()
             try:
                 # one Minifier per response: it holds parser state and is
                 # not thread-safe (#18)
-                html = Minifier(**self.opts).minify(
-                    response.get_data(as_text=True))
+                html = Minifier(**self.opts).minify(body.decode())
                 if not self.disable_css_min:
                     html = self._css_minify(html)
             except Exception:
                 # minifying is best effort, never turn a page into a 500
                 current_app.logger.warning(
-                    'Flask-HTMLmin: minification failed, serving unminified',
-                    exc_info=True)
+                    'Flask-HTMLmin: minification failed for %s, '
+                    'serving unminified', request.path, exc_info=True)
                 return response
             response.set_data(html)
         return response

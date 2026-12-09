@@ -10,6 +10,9 @@ Flask-HTMLmin
 Minify flask `text/html` mime type responses.
 Just add `MINIFY_HTML = True` to your deployment config to minify HTML and text responses of your flask application.
 If minification fails for a response, the original response is served and a warning is logged.
+Streamed HTML responses are read in full before minifying; mark routes that must stream with `@htmlmin.exempt`.
+
+Requires Python 3.11+ and Flask 3.1.3+. Safe under threaded, multi-process and async (`async def` view) deployments.
 
 
 Installation
@@ -66,6 +69,14 @@ def exempted_route():
 if __name__ == '__main__':
     app.run()
 ```
+
+Development
+-----------
+
+    pip install -e . --group dev
+    pytest
+    flake8 flask_htmlmin test.py
+
 
 TODO
 ----
