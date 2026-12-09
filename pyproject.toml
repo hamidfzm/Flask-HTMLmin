@@ -11,7 +11,7 @@ license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 authors = [{ name = "Hamid FzM", email = "hamidfzm@gmail.com" }]
 requires-python = ">=3.11"
-dependencies = ["Flask", "htmlmin2", "cssmin"]
+dependencies = ["Flask>=3.1.3", "htmlmin2", "cssmin"]
 classifiers = [
     "Environment :: Web Environment",
     "Framework :: Flask",
