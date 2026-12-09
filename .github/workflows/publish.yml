@@ -1,45 +1,28 @@
 name: publish
 
 on:
-  create:
-    tags:
-      - v*
-
-permissions:
-  contents: read
-  security-events: write
+  push:
+    tags: [ 'v*' ]
 
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write  # PyPI trusted publishing, no stored password
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: 3.12
+          python-version: "3.13"
 
-      - name: Install dependencies
+      - name: Build distribution
         run: |
-          pip install pipenv
-          pipenv install --python 3.12 --dev
-
-      - name: Lint with flake8
-        run: |
-          pipenv run flake8 . --count --show-source --statistics
-          pipenv run flake8 . --count --exit-zero --statistics
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@1e68e06f1dbfde0e4cefc87efeba9e4643565303
-
-      - name: Generate distribution 📦for PyPI
-        run: |
-          pip install wheel
-          python setup.py sdist bdist_wheel
+          pip install build
+          python -m build
 
       - name: Publish distribution to PyPI
-        uses: pypa/gh-action-pypi-publish@67339c736fd9354cd4f8cb0b744f2b82a74b5c70
-        with:
-          password: ${{ secrets.PYPI_PASSWORD }}
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

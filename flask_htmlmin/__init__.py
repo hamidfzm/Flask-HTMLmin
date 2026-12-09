@@ -23,8 +23,7 @@ class HTMLMIN(object):
         self.opts = default_options
 
         self._exempt_routes = set()
-        self._html_minify = Minifier(
-            **default_options)
+        Minifier(**default_options)  # fail fast on invalid options
 
     def init_app(self, app):
         app.config.setdefault('MINIFY_HTML', False)
@@ -56,20 +55,20 @@ class HTMLMIN(object):
                 return response
 
             response.direct_passthrough = False
-            if self.disable_css_min:
-                response.set_data(
-                    self._html_minify.minify(response.get_data(as_text=True))
-                )
-            else:
-                response.set_data(
-                    self._css_minify(
-                      self._html_minify.minify(
-                           response.get_data(as_text=True)
-                       )
-                     )
-                )
-
-            return response
+            try:
+                # one Minifier per response: it holds parser state and is
+                # not thread-safe (#18)
+                html = Minifier(**self.opts).minify(
+                    response.get_data(as_text=True))
+                if not self.disable_css_min:
+                    html = self._css_minify(html)
+            except Exception:
+                # minifying is best effort, never turn a page into a 500
+                current_app.logger.warning(
+                    'Flask-HTMLmin: minification failed, serving unminified',
+                    exc_info=True)
+                return response
+            response.set_data(html)
         return response
 
     def _css_minify(self, response):
@@ -99,7 +98,7 @@ class HTMLMIN(object):
             k = out[i+j:].find('"')
             css = out[i+j:i+j+k+1]
             out2 += out[0:i+j] + re.sub(r";+\s*(?=(\"|\'))", "",
-                                        self._min_css(css), re.I | re.M)
+                                        self._min_css(css))
             out = out[i+j+k+1:]
         out2 += out
         return out2

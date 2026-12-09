@@ -68,3 +68,44 @@ def test_exempt_routes(client):
     resp = client.get('/exempt').data
 
     assert resp == html_resp.encode()
+
+
+@app.route('/page/<int:n>')
+def page(n):
+    return '<html><body>' + ''.join(
+        f'<div class="c{n}">  item {i}  </div>' for i in range(200)
+    ) + '</body></html>'
+
+
+def test_concurrent_requests(client):
+    """ shared parser state must not leak between threads (#18) """
+    from concurrent.futures import ThreadPoolExecutor
+
+    expected = {n: client.get(f'/page/{n}').data for n in range(8)}
+
+    def fetch(n):
+        return app.test_client().get(f'/page/{n % 8}')
+
+    with ThreadPoolExecutor(16) as pool:
+        resps = list(pool.map(fetch, range(400)))
+    for n, r in enumerate(resps):
+        assert r.status_code == 200
+        assert r.data == expected[n % 8]
+
+
+def test_minify_error_serves_original(client, monkeypatch, caplog):
+    """ a minifier crash must not turn the page into a 500 (#18) """
+    import flask_htmlmin
+
+    class Broken:
+        def __init__(self, **kwargs):
+            pass
+
+        def minify(self, html):
+            raise AssertionError('unexpected call to parse_endtag')
+
+    monkeypatch.setattr(flask_htmlmin, 'Minifier', Broken)
+    resp = client.get('/')
+    assert resp.status_code == 200
+    assert resp.data == html_resp.encode()
+    assert 'minification failed' in caplog.text

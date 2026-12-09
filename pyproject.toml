@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "Flask-HTMLmin"
+version = "3.1.0"
+description = "Minify flask text/html mime type responses"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "Hamid FzM", email = "hamidfzm@gmail.com" }]
+requires-python = ">=3.11"
+dependencies = ["Flask", "htmlmin2", "cssmin"]
+classifiers = [
+    "Environment :: Web Environment",
+    "Framework :: Flask",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Text Processing :: Markup :: HTML",
+]
+
+[project.urls]
+Homepage = "https://github.com/hamidfzm/Flask-HTMLmin"
+Issues = "https://github.com/hamidfzm/Flask-HTMLmin/issues"
+
+[dependency-groups]
+dev = ["pytest", "pytest-cov", "flake8"]
+
+[tool.setuptools]
+packages = ["flask_htmlmin"]
+
+[tool.pytest.ini_options]
+addopts = "-s --verbose"
+python_files = "test.py"

@@ -2,13 +2,14 @@
 Flask-HTMLmin
 =============
 [![PyPI version](https://badge.fury.io/py/Flask-HTMLmin.svg)](https://badge.fury.io/py/Flask-HTMLmin)
-![Supported Python Versions](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg)
+![Supported Python Versions](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue.svg)
 [![License](https://img.shields.io/badge/License-BSD%203--Clause-orange.svg)](LICENSE)
 ![tests](https://github.com/hamidfzm/Flask-HTMLmin/workflows/tests/badge.svg)
-[![codecov](https://codecov.io/gh/hamidfzm/Flask-HTMLmin/branch/master/graph/badge.svg)](https://codecov.io/gh/hamidfzm/Flask-HTMLmin)
+[![codecov](https://codecov.io/gh/hamidfzm/Flask-HTMLmin/branch/main/graph/badge.svg)](https://codecov.io/gh/hamidfzm/Flask-HTMLmin)
 
 Minify flask `text/html` mime type responses.
 Just add `MINIFY_HTML = True` to your deployment config to minify HTML and text responses of your flask application.
+If minification fails for a response, the original response is served and a warning is logged.
 
 
 Installation
@@ -29,7 +30,7 @@ Or alternatively, you can download the repository and install it manually by doi
 
     git clone git@github.com:hamidfzm/Flask-HTMLmin.git
     cd Flask-HTMLmin
-    python setup.py install
+    pip install .
 
 
 Example
