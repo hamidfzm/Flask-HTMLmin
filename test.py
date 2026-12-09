@@ -70,11 +70,14 @@ def test_exempt_routes(client):
     assert resp == html_resp.encode()
 
 
+pages = ['<html><body>' + ''.join(
+    f'<div class="c{n}">  item {i}  </div>' for i in range(200)
+) + '</body></html>' for n in range(8)]
+
+
 @app.route('/page/<int:n>')
 def page(n):
-    return '<html><body>' + ''.join(
-        f'<div class="c{n}">  item {i}  </div>' for i in range(200)
-    ) + '</body></html>'
+    return pages[n]
 
 
 def test_concurrent_requests(client):
