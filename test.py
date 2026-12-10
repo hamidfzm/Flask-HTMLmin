@@ -1,3 +1,4 @@
+import gzip
 from json import loads
 
 from flask import Flask, Response, jsonify
@@ -42,6 +43,15 @@ def json():
 @htmlmin.exempt
 def exempt():
     return html_resp
+
+
+gzip_body = gzip.compress(html_resp.encode())
+
+
+@app.route('/gzip')
+def gzipped():
+    return Response(gzip_body, content_type='text/html; charset=utf-8',
+                    headers={'Content-Encoding': 'gzip'})
 
 
 @fixture
@@ -161,3 +171,10 @@ def test_css_in_strings_untouched(client):
     resp = client.get('/style-in-script').data
     assert b'"<style>a { color: red }</style>"' in resp
     assert b"a;  b" in resp
+
+
+def test_compressed_body_untouched(client):
+    """ a gzip body is not HTML until decoded, so it passes through """
+    resp = client.get('/gzip')
+    assert resp.data == gzip_body
+    assert gzip.decompress(resp.data).decode() == html_resp

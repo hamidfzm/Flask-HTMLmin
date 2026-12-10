@@ -45,7 +45,9 @@ class HTMLMIN:
         minify response html to decrease traffic
         """
 
-        if response.content_type == 'text/html; charset=utf-8':
+        # a compressed body (gzip, br, ...) is not HTML until decoded
+        if (response.content_type == 'text/html; charset=utf-8'
+                and not response.content_encoding):
             endpoint = request.endpoint or ''
             view_func = current_app.view_functions.get(endpoint, None)
             name = (
