@@ -53,8 +53,8 @@ def client():
 def test_html_minify(client):
     """ testing HTML minified response """
     resp = client.get('/').data
-    assert b'<html> <style>.h{width:3em}</style><body>\
- <h1 style="width:3em"> HTML </h1> </body> </html>' == resp
+    assert resp == (b'<style>.h{width:3em}</style>'
+                    b'<body><h1 style=width:3em>HTML</h1>')
 
 
 def test_json_unminified(client):
@@ -100,14 +100,10 @@ def test_minify_error_serves_original(client, monkeypatch, caplog):
     """ a minifier crash must not turn the page into a 500 (#18) """
     import flask_htmlmin
 
-    class Broken:
-        def __init__(self, **kwargs):
-            pass
+    def broken(html, **opts):
+        raise OSError('native library failed')
 
-        def minify(self, html):
-            raise AssertionError('unexpected call to parse_endtag')
-
-    monkeypatch.setattr(flask_htmlmin, 'Minifier', Broken)
+    monkeypatch.setattr(flask_htmlmin.fastmin, 'minify_html', broken)
     resp = client.get('/')
     assert resp.status_code == 200
     assert resp.data == html_resp.encode()
@@ -134,8 +130,34 @@ def latin1():
                     content_type='text/html; charset=utf-8')
 
 
-def test_undecodable_body_served_as_is(client):
-    """ a body that is not valid UTF-8 is served unminified, not a 500 """
+def test_undecodable_body_keeps_its_bytes(client):
+    """ a body that is not valid UTF-8 is minified as bytes, not a 500 """
     resp = client.get('/latin1')
     assert resp.status_code == 200
-    assert resp.data == '<p>  caf\xe9  </p>'.encode('latin-1')
+    assert resp.data == '<p>caf\xe9'.encode('latin-1')
+
+
+def test_old_options_still_work():
+    """ htmlmin's remove_comments and disable_css_min map onto fastmin """
+    h = HTMLMIN(remove_comments=False, disable_css_min=True)
+    assert h.opts == {'minify_css': False, 'keep_comments': True}
+    js = HTMLMIN(minify_js=True)
+    assert js.opts == {'minify_css': True, 'minify_js': True}
+
+
+def test_unknown_option_fails_fast():
+    with raises(TypeError):
+        HTMLMIN(remove_empty_space=True)
+
+
+@app.route('/style-in-script')
+def style_in_script():
+    return ('<script>var s = "<style>a { color: red }</style>";</script>'
+            '<p style="content: \'a;  b\'">x</p>')
+
+
+def test_css_in_strings_untouched(client):
+    """ the regex CSS pass before 5.0 rewrote text in strings """
+    resp = client.get('/style-in-script').data
+    assert b'"<style>a { color: red }</style>"' in resp
+    assert b"a;  b" in resp
