@@ -54,6 +54,21 @@ def gzipped():
                     headers={'Content-Encoding': 'gzip'})
 
 
+row_partial = '<p id="msg">Saved</p>\n<tr id="row1"><td>x</td></tr>'
+noscript_page = ('<noscript><img src="/p" alt="&lt;/noscript&gt;'
+                 '&lt;img src=x onerror=alert(1)&gt;"></noscript><p>y</p>')
+
+
+@app.route('/row')
+def row():
+    return row_partial
+
+
+@app.route('/noscript')
+def noscript():
+    return noscript_page
+
+
 @fixture
 def client():
     client = app.test_client()
@@ -178,3 +193,14 @@ def test_compressed_body_untouched(client):
     resp = client.get('/gzip')
     assert resp.data == gzip_body
     assert gzip.decompress(resp.data).decode() == html_resp
+
+
+def test_htmx_row_partial_keeps_its_row(client):
+    """ a fragment swapped into a table keeps its <tr> """
+    data = client.get('/row').data
+    assert b'<tr' in data and b'row1' in data
+
+
+def test_escaped_noscript_end_stays_escaped(client):
+    """ escaped </noscript> in an attribute must not become markup """
+    assert client.get('/noscript').data == noscript_page.encode()
