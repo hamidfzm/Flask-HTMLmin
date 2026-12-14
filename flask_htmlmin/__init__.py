@@ -1,22 +1,26 @@
-from functools import wraps
-from flask import request, current_app
+from collections.abc import Callable
+from typing import Any, TypeVar
 import warnings
+
+from flask import Flask, Response, request, current_app
 import fastmin
 
+F = TypeVar('F', bound=Callable[..., Any])
+
 # Options of htmlmin, the minifier before 5.0, that map onto fastmin.
-_RENAMED = {
+_RENAMED: dict[str, Callable[[bool], dict[str, bool]]] = {
     'remove_comments': lambda v: {'keep_comments': not v},
     'disable_css_min': lambda v: {'minify_css': not v},
 }
 
 
 class HTMLMIN:
-    def __init__(self, app=None, **kwargs):
+    def __init__(self, app: Flask | None = None, **kwargs: bool) -> None:
         self.app = app
         if app is not None:
             self.init_app(app)
 
-        opts = {'minify_css': True}
+        opts: dict[str, bool] = {'minify_css': True}
         for name in list(kwargs):
             if name in _RENAMED:
                 opts.update(_RENAMED[name](kwargs.pop(name)))
@@ -24,9 +28,9 @@ class HTMLMIN:
         fastmin.minify_html(b'', **opts)  # fail fast on invalid options
         self.opts = opts
 
-        self._exempt_routes = set()
+        self._exempt_routes: set[str] = set()
 
-    def init_app(self, app):
+    def init_app(self, app: Flask) -> None:
         app.config.setdefault('MINIFY_HTML', False)
 
         if 'MINIFY_PAGE' in app.config:
@@ -40,7 +44,7 @@ class HTMLMIN:
         if app.config['MINIFY_HTML']:
             app.after_request(self.response_minify)
 
-    def response_minify(self, response):
+    def response_minify(self, response: Response) -> Response:
         """
         minify response html to decrease traffic
         """
@@ -72,15 +76,10 @@ class HTMLMIN:
             response.set_data(html)
         return response
 
-    def exempt(self, obj):
+    def exempt(self, obj: F) -> F:
         """
         decorator to mark a view as exempt from htmlmin.
         """
-        name = f'{obj.__module__}.{obj.__name__}'
-
-        @wraps(obj)
-        def __inner(*a, **k):
-            return obj(*a, **k)
-
-        self._exempt_routes.add(name)
-        return __inner
+        # return the view itself: a wrapper would hide that it is async
+        self._exempt_routes.add(f'{obj.__module__}.{obj.__name__}')
+        return obj

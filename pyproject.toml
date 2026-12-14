@@ -26,6 +26,7 @@ classifiers = [
     "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Text Processing :: Markup :: HTML",
+    "Typing :: Typed",
 ]
 
 [project.urls]
@@ -33,7 +34,7 @@ Homepage = "https://github.com/hamidfzm/Flask-HTMLmin"
 Issues = "https://github.com/hamidfzm/Flask-HTMLmin/issues"
 
 [dependency-groups]
-dev = ["pytest", "pytest-cov", "flake8"]
+dev = ["pytest", "pytest-cov", "flake8", "mypy", "asgiref"]
 
 [tool.setuptools]
 packages = ["flask_htmlmin"]

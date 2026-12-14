@@ -95,6 +95,19 @@ def test_exempt_routes(client):
     assert resp == html_resp.encode()
 
 
+@app.route('/exempt-async')
+@htmlmin.exempt
+async def exempt_async():
+    return html_resp
+
+
+def test_exempt_async_route(client):
+    """ an exempt async view must still be run as async """
+    resp = client.get('/exempt-async')
+    assert resp.status_code == 200
+    assert resp.data == html_resp.encode()
+
+
 pages = ['<html><body>' + ''.join(
     f'<div class="c{n}">  item {i}  </div>' for i in range(200)
 ) + '</body></html>' for n in range(8)]

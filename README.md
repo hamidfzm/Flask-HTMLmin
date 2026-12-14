@@ -94,6 +94,7 @@ Development
     pip install -e . --group dev
     pytest
     flake8 flask_htmlmin test.py
+    mypy --strict flask_htmlmin
 
 
 TODO
@@ -102,4 +103,4 @@ TODO
 - [x] Route (or URL rule) exemption
 - [x] Minify inline CSS
 - [x] Minify inline Javascript (`minify_js=True`)
-- [ ] Type hints
+- [x] Type hints

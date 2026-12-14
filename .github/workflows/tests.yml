@@ -34,6 +34,9 @@ jobs:
       - name: Lint with flake8
         run: flake8 . --count --show-source --statistics
 
+      - name: Type check with mypy
+        run: mypy --strict flask_htmlmin
+
       - name: Test with pytest
         run: pytest --cov=flask_htmlmin --cov-report=xml
 
