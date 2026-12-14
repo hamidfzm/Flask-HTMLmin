@@ -92,7 +92,7 @@ Three htmlmin features are gone. htmlmin kept comments that start with `<!--!` a
 
 Compared with 4.x
 -----------------
-Flask-HTMLmin 4.0.0 (htmlmin and cssmin) against 5.0.0 (fastmin 0.1.0), both with default options, on 1,113 public documentation pages (system docs, CUDA and Nsight docs, npm package docs and a sample of Rust's docs; 22 KB median, 46 MB in all). Measured through Flask's test client with an app that returns each page, on Python 3.14 and an i9-13900KF limited to 8 cores.
+Flask-HTMLmin 4.0.0 (htmlmin2 and cssmin) against 5.0.0 (fastmin 0.1.0), both with default options, on 1,113 public documentation pages (system docs, CUDA and Nsight docs, HTML files shipped in npm packages and a sample of Rust's docs; 22 KB median, 47 MB in all). Measured through Flask's test client with an app that returns each page, on Python 3.14 and an i9-13900KF limited to 8 logical CPUs.
 
 | | 4.0.0 | 5.0.0 |
 |---|---|---|
