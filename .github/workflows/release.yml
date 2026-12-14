@@ -1,9 +1,12 @@
 name: Release
 run-name: Release v${{ inputs.version }}
 
-# Run from the Actions tab with a version: bumps pyproject.toml on main,
-# tags it, publishes to PyPI with the PYPI_PASSWORD API token secret and
-# creates the GitHub release with notes generated from the merged PRs.
+# Run from the Actions tab with a version: tags main, publishes to PyPI
+# with trusted publishing (the publish job runs in the pypi environment,
+# which the PyPI publisher is bound to) and creates the GitHub release
+# with notes generated from the merged PRs. main only accepts changes
+# through pull requests, so set the version in pyproject.toml in the
+# release PR; the bump step below then has nothing to commit.
 # If the publish job fails after the tag is pushed, use "Re-run failed
 # jobs": a new dispatch stops on the existing tag.
 on:
@@ -81,8 +84,10 @@ jobs:
   publish:
     needs: tag
     runs-on: ubuntu-24.04
+    environment: pypi
     permissions:
       contents: write  # create the GitHub release
+      id-token: write  # trusted publishing to PyPI
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -103,9 +108,7 @@ jobs:
       - name: Publish distribution to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
         with:
-          password: ${{ secrets.PYPI_PASSWORD }}
           skip-existing: true  # lets a failed later step be re-run
-          attestations: false  # not available with token auth
 
       - name: Create GitHub release
         env:

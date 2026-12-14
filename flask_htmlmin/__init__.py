@@ -1,31 +1,37 @@
-from functools import wraps
-from htmlmin import Minifier
-from flask import request, current_app
+from collections.abc import Callable
+from typing import Any, TypeVar
 import warnings
-import cssmin
-import re
+
+from flask import Flask, Response, request, current_app
+import fastmin
+
+F = TypeVar('F', bound=Callable[..., Any])
+
+# Options of htmlmin, the minifier before 5.0, that map onto fastmin.
+_RENAMED: dict[str, Callable[[bool], dict[str, bool]]] = {
+    'remove_comments': lambda v: {'keep_comments': not v},
+    'disable_css_min': lambda v: {'minify_css': not v},
+}
 
 
 class HTMLMIN:
-    def __init__(self, app=None, **kwargs):
+    def __init__(self, app: Flask | None = None, **kwargs: bool) -> None:
+        # validate before registering on the app, so a bad option leaves
+        # no half-built hook behind
+        opts: dict[str, bool] = {'minify_css': True}
+        for name in list(kwargs):
+            if name in _RENAMED:
+                opts.update(_RENAMED[name](kwargs.pop(name)))
+        opts.update(kwargs)
+        fastmin.minify_html(b'', **opts)  # fail fast on invalid options
+        self.opts = opts
+        self._exempt_routes: set[str] = set()
+
         self.app = app
         if app is not None:
             self.init_app(app)
 
-        default_options = {
-            'remove_comments': True,
-            'reduce_empty_attributes': True,
-            'remove_optional_attribute_quotes': False
-        }
-
-        self.disable_css_min = kwargs.pop('disable_css_min', False)
-        default_options.update(kwargs)
-        self.opts = default_options
-
-        self._exempt_routes = set()
-        Minifier(**default_options)  # fail fast on invalid options
-
-    def init_app(self, app):
+    def init_app(self, app: Flask) -> None:
         app.config.setdefault('MINIFY_HTML', False)
 
         if 'MINIFY_PAGE' in app.config:
@@ -39,12 +45,16 @@ class HTMLMIN:
         if app.config['MINIFY_HTML']:
             app.after_request(self.response_minify)
 
-    def response_minify(self, response):
+    def response_minify(self, response: Response) -> Response:
         """
         minify response html to decrease traffic
         """
 
-        if response.content_type == 'text/html; charset=utf-8':
+        # a compressed body (gzip, br, ...) is not HTML until decoded, and
+        # a 206 body is a byte range that Content-Range must still describe
+        if (response.content_type == 'text/html; charset=utf-8'
+                and not response.content_encoding
+                and response.status_code != 206):
             endpoint = request.endpoint or ''
             view_func = current_app.view_functions.get(endpoint, None)
             name = (
@@ -59,11 +69,7 @@ class HTMLMIN:
             # body must still surface as errors, not as an empty 200
             body = response.get_data()
             try:
-                # one Minifier per response: it holds parser state and is
-                # not thread-safe (#18)
-                html = Minifier(**self.opts).minify(body.decode())
-                if not self.disable_css_min:
-                    html = self._css_minify(html)
+                html = fastmin.minify_html(body, **self.opts)
             except Exception:
                 # minifying is best effort, never turn a page into a 500
                 current_app.logger.warning(
@@ -73,61 +79,10 @@ class HTMLMIN:
             response.set_data(html)
         return response
 
-    def _css_minify(self, response):
-        """
-            Minify inline css
-        """
-
-        # Minify internal css
-        out = ''
-        text = response
-        opening_tags = re.findall(r"<style\s*[^>]*>", text, re.M | re.I)
-        for tag in opening_tags:
-            i = text.find(tag)+len(tag)-1
-            e = text.find("</style>")+9
-            css = text[i:e]
-            out += text[0:i] + self._min_css(css)
-            text = text[e:]
-        out = out+text
-
-        # Minify inline css
-        out2 = ''
-        inlines = re.findall(r"<[A-Za-z0-9-]+[^>]+?style=\"[\s\S]+?\"",
-                             out,  re.M | re.I)
-        for inline in inlines:
-            i = out.find(inline)
-            j = out[i:].find("style=")+7
-            k = out[i+j:].find('"')
-            css = out[i+j:i+j+k+1]
-            out2 += out[0:i+j] + re.sub(r";+\s*(?=(\"|\'))", "",
-                                        self._min_css(css))
-            out = out[i+j+k+1:]
-        out2 += out
-        return out2
-
-    def _min_css(self, css):
-        if self.opts.get("remove_comments"):
-            css = cssmin.remove_comments(css)
-        css = cssmin.condense_whitespace(css)
-        css = css.replace('"\\"}\\""', "___PSEUDOCLASSBMH___")
-        css = cssmin.remove_unnecessary_whitespace(css)
-        css = cssmin.remove_unnecessary_semicolons(css)
-        css = cssmin.condense_zero_units(css)
-        css = cssmin.condense_multidimensional_zeros(css)
-        css = cssmin.condense_floating_points(css)
-        css = cssmin.normalize_rgb_colors_to_hex(css)
-        css = cssmin.condense_hex_colors(css)
-        return css
-
-    def exempt(self, obj):
+    def exempt(self, obj: F) -> F:
         """
         decorator to mark a view as exempt from htmlmin.
         """
-        name = f'{obj.__module__}.{obj.__name__}'
-
-        @wraps(obj)
-        def __inner(*a, **k):
-            return obj(*a, **k)
-
-        self._exempt_routes.add(name)
-        return __inner
+        # return the view itself: a wrapper would hide that it is async
+        self._exempt_routes.add(f'{obj.__module__}.{obj.__name__}')
+        return obj

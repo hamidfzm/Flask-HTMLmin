@@ -1,6 +1,8 @@
+import gzip
+from io import BytesIO
 from json import loads
 
-from flask import Flask, Response, jsonify
+from flask import Flask, Response, jsonify, send_file
 from pytest import fixture, raises
 
 from flask_htmlmin import HTMLMIN
@@ -44,6 +46,30 @@ def exempt():
     return html_resp
 
 
+gzip_body = gzip.compress(html_resp.encode())
+
+
+@app.route('/gzip')
+def gzipped():
+    return Response(gzip_body, content_type='text/html; charset=utf-8',
+                    headers={'Content-Encoding': 'gzip'})
+
+
+row_partial = '<p id="msg">Saved</p>\n<tr id="row1"><td>x</td></tr>'
+noscript_page = ('<noscript><img src="/p" alt="&lt;/noscript&gt;'
+                 '&lt;img src=x onerror=alert(1)&gt;"></noscript><p>y</p>')
+
+
+@app.route('/row')
+def row():
+    return row_partial
+
+
+@app.route('/noscript')
+def noscript():
+    return noscript_page
+
+
 @fixture
 def client():
     client = app.test_client()
@@ -53,8 +79,8 @@ def client():
 def test_html_minify(client):
     """ testing HTML minified response """
     resp = client.get('/').data
-    assert b'<html> <style>.h{width:3em}</style><body>\
- <h1 style="width:3em"> HTML </h1> </body> </html>' == resp
+    assert resp == (b'<style>.h{width:3em}</style>'
+                    b'<body><h1 style=width:3em>HTML</h1>')
 
 
 def test_json_unminified(client):
@@ -68,6 +94,19 @@ def test_exempt_routes(client):
     resp = client.get('/exempt').data
 
     assert resp == html_resp.encode()
+
+
+@app.route('/exempt-async')
+@htmlmin.exempt
+async def exempt_async():
+    return html_resp
+
+
+def test_exempt_async_route(client):
+    """ an exempt async view must still be run as async """
+    resp = client.get('/exempt-async')
+    assert resp.status_code == 200
+    assert resp.data == html_resp.encode()
 
 
 pages = ['<html><body>' + ''.join(
@@ -100,14 +139,10 @@ def test_minify_error_serves_original(client, monkeypatch, caplog):
     """ a minifier crash must not turn the page into a 500 (#18) """
     import flask_htmlmin
 
-    class Broken:
-        def __init__(self, **kwargs):
-            pass
+    def broken(html, **opts):
+        raise OSError('native library failed')
 
-        def minify(self, html):
-            raise AssertionError('unexpected call to parse_endtag')
-
-    monkeypatch.setattr(flask_htmlmin, 'Minifier', Broken)
+    monkeypatch.setattr(flask_htmlmin.fastmin, 'minify_html', broken)
     resp = client.get('/')
     assert resp.status_code == 200
     assert resp.data == html_resp.encode()
@@ -134,8 +169,80 @@ def latin1():
                     content_type='text/html; charset=utf-8')
 
 
-def test_undecodable_body_served_as_is(client):
-    """ a body that is not valid UTF-8 is served unminified, not a 500 """
+def test_undecodable_body_keeps_its_bytes(client):
+    """ a body that is not valid UTF-8 is minified as bytes, not a 500 """
     resp = client.get('/latin1')
     assert resp.status_code == 200
-    assert resp.data == '<p>  caf\xe9  </p>'.encode('latin-1')
+    assert resp.data == '<p>caf\xe9'.encode('latin-1')
+
+
+def test_old_options_still_work():
+    """ htmlmin's remove_comments and disable_css_min map onto fastmin """
+    h = HTMLMIN(remove_comments=False, disable_css_min=True)
+    assert h.opts == {'minify_css': False, 'keep_comments': True}
+    js = HTMLMIN(minify_js=True)
+    assert js.opts == {'minify_css': True, 'minify_js': True}
+
+
+def test_unknown_option_fails_fast():
+    with raises(TypeError):
+        HTMLMIN(remove_empty_space=True)
+
+
+def test_bad_option_registers_nothing():
+    """ a caught option error must not leave a hook that 500s every page """
+    other = Flask(__name__)
+    other.config['MINIFY_HTML'] = True
+    other.route('/')(lambda: html_resp)
+    with raises(TypeError):
+        HTMLMIN(other, remove_empty_space=True)
+    resp = other.test_client().get('/')
+    assert resp.status_code == 200
+    assert resp.data == html_resp.encode()
+
+
+@app.route('/file')
+def html_file():
+    return send_file(BytesIO(html_resp.encode()), mimetype='text/html',
+                     download_name='page.html')
+
+
+def test_range_request_gets_the_requested_bytes(client):
+    """ a 206 body must be the slice Content-Range describes """
+    full = html_resp.encode()
+    resp = client.get('/file', headers={'Range': 'bytes=0-99'})
+    assert resp.status_code == 206
+    assert resp.headers['Content-Range'] == f'bytes 0-99/{len(full)}'
+    assert resp.data == full[:100]
+    assert client.get('/file').data == client.get('/').data
+
+
+@app.route('/style-in-script')
+def style_in_script():
+    return ('<script>var s = "<style>a { color: red }</style>";</script>'
+            '<p style="content: \'a;  b\'">x</p>')
+
+
+def test_css_in_strings_untouched(client):
+    """ the regex CSS pass before 5.0 rewrote text in strings """
+    resp = client.get('/style-in-script').data
+    assert b'"<style>a { color: red }</style>"' in resp
+    assert b"a;  b" in resp
+
+
+def test_compressed_body_untouched(client):
+    """ a gzip body is not HTML until decoded, so it passes through """
+    resp = client.get('/gzip')
+    assert resp.data == gzip_body
+    assert gzip.decompress(resp.data).decode() == html_resp
+
+
+def test_htmx_row_partial_keeps_its_row(client):
+    """ a fragment swapped into a table keeps its <tr> """
+    data = client.get('/row').data
+    assert b'<tr' in data and b'row1' in data
+
+
+def test_escaped_noscript_end_stays_escaped(client):
+    """ escaped </noscript> in an attribute must not become markup """
+    assert client.get('/noscript').data == noscript_page.encode()
