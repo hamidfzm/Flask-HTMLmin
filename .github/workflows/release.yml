@@ -1,9 +1,11 @@
 name: Release
 run-name: Release v${{ inputs.version }}
 
-# Run from the Actions tab with a version: bumps pyproject.toml on main,
-# tags it, publishes to PyPI with the PYPI_PASSWORD API token secret and
-# creates the GitHub release with notes generated from the merged PRs.
+# Run from the Actions tab with a version: tags main, publishes to PyPI
+# with the PYPI_PASSWORD API token secret and creates the GitHub release
+# with notes generated from the merged PRs. main only accepts changes
+# through pull requests, so set the version in pyproject.toml in the
+# release PR; the bump step below then has nothing to commit.
 # If the publish job fails after the tag is pushed, use "Re-run failed
 # jobs": a new dispatch stops on the existing tag.
 on:
