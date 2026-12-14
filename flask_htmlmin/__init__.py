@@ -16,10 +16,8 @@ _RENAMED: dict[str, Callable[[bool], dict[str, bool]]] = {
 
 class HTMLMIN:
     def __init__(self, app: Flask | None = None, **kwargs: bool) -> None:
-        self.app = app
-        if app is not None:
-            self.init_app(app)
-
+        # validate before registering on the app, so a bad option leaves
+        # no half-built hook behind
         opts: dict[str, bool] = {'minify_css': True}
         for name in list(kwargs):
             if name in _RENAMED:
@@ -27,8 +25,11 @@ class HTMLMIN:
         opts.update(kwargs)
         fastmin.minify_html(b'', **opts)  # fail fast on invalid options
         self.opts = opts
-
         self._exempt_routes: set[str] = set()
+
+        self.app = app
+        if app is not None:
+            self.init_app(app)
 
     def init_app(self, app: Flask) -> None:
         app.config.setdefault('MINIFY_HTML', False)
@@ -49,9 +50,11 @@ class HTMLMIN:
         minify response html to decrease traffic
         """
 
-        # a compressed body (gzip, br, ...) is not HTML until decoded
+        # a compressed body (gzip, br, ...) is not HTML until decoded, and
+        # a 206 body is a byte range that Content-Range must still describe
         if (response.content_type == 'text/html; charset=utf-8'
-                and not response.content_encoding):
+                and not response.content_encoding
+                and response.status_code != 206):
             endpoint = request.endpoint or ''
             view_func = current_app.view_functions.get(endpoint, None)
             name = (

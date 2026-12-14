@@ -1,7 +1,8 @@
 import gzip
+from io import BytesIO
 from json import loads
 
-from flask import Flask, Response, jsonify
+from flask import Flask, Response, jsonify, send_file
 from pytest import fixture, raises
 
 from flask_htmlmin import HTMLMIN
@@ -186,6 +187,34 @@ def test_old_options_still_work():
 def test_unknown_option_fails_fast():
     with raises(TypeError):
         HTMLMIN(remove_empty_space=True)
+
+
+def test_bad_option_registers_nothing():
+    """ a caught option error must not leave a hook that 500s every page """
+    other = Flask(__name__)
+    other.config['MINIFY_HTML'] = True
+    other.route('/')(lambda: html_resp)
+    with raises(TypeError):
+        HTMLMIN(other, remove_empty_space=True)
+    resp = other.test_client().get('/')
+    assert resp.status_code == 200
+    assert resp.data == html_resp.encode()
+
+
+@app.route('/file')
+def html_file():
+    return send_file(BytesIO(html_resp.encode()), mimetype='text/html',
+                     download_name='page.html')
+
+
+def test_range_request_gets_the_requested_bytes(client):
+    """ a 206 body must be the slice Content-Range describes """
+    full = html_resp.encode()
+    resp = client.get('/file', headers={'Range': 'bytes=0-99'})
+    assert resp.status_code == 206
+    assert resp.headers['Content-Range'] == f'bytes 0-99/{len(full)}'
+    assert resp.data == full[:100]
+    assert client.get('/file').data == client.get('/').data
 
 
 @app.route('/style-in-script')

@@ -9,8 +9,8 @@ Flask-HTMLmin
 
 Minify flask `text/html` mime type responses.
 Just add `MINIFY_HTML = True` to your deployment config to minify HTML and text responses of your flask application.
-Minifying is done by [fastmin](https://github.com/hamidfzm/fastmin), a Rust minifier tested in Chromium: on its test cases and a corpus of real pages, the minified page gives the same DOM, rendered text, computed styles and script syntax trees as the original. It does not read your stylesheets, so CSS that changes an element's default `display` or `white-space` can make removed whitespace visible; fastmin's `docs/differences.md` lists this and its other limits.
-If minification fails for a response, the original response is served and a warning is logged. Responses that are already compressed (a `Content-Encoding` header is set) are left alone.
+Minifying is done by [fastmin](https://github.com/hamidfzm/fastmin), a Rust minifier tested in Chromium: on its test cases and a corpus of real pages, the minified page gives the same DOM, rendered text, computed styles and script syntax trees as the original. It does not read your stylesheets, so CSS that changes an element's default `display` or `white-space` can make removed whitespace visible; fastmin's [`docs/differences.md`](https://github.com/hamidfzm/fastmin/blob/main/docs/differences.md) lists this and its other limits.
+If minification fails for a response, the original response is served and a warning is logged. Responses that are already compressed (a `Content-Encoding` header is set) and partial responses (`206`, from `Range` requests) are left alone.
 Streamed HTML responses are read in full before minifying; mark routes that must stream with `@htmlmin.exempt`.
 
 Requires Python 3.11+ and Flask 3.1.3+. Safe under threaded, multi-process and async (`async def` view) deployments.
@@ -85,7 +85,9 @@ Keyword arguments to `HTMLMIN` are passed to `fastmin.minify_html`. All are off 
 
 See fastmin's README for the full list. Upgrading from 4.x: `remove_comments=False` and `disable_css_min=True` still work. Other htmlmin options raise `TypeError`.
 
-The output is smaller than htmlmin's and looks different. Attribute quotes are dropped where HTML allows it, end tags HTML allows to omit (`</p>`, `</li>`, `</body>`) and the `<html>` and `<head>` tags are left out, comments are removed, and whitespace is removed at the edges of blocks and next to them. Whitespace between inline elements stays. Use `keep_closing_tags`, `keep_html_and_head_opening_tags` and `keep_comments` if something downstream needs those parts.
+The output is smaller than htmlmin's and looks different. Attribute quotes are dropped where HTML allows it, end tags HTML allows to omit (`</p>`, `</li>`, `</body>`) and the `<html>` and `<head>` tags are left out, comments are removed, and whitespace is removed at the edges of blocks and next to them. Whitespace between inline elements stays. Use `keep_closing_tags`, `keep_html_and_head_opening_tags` and `keep_comments` if something downstream needs end tags, `<html>`/`<head>` or comments; dropped quotes and removed whitespace cannot be turned off.
+
+Three htmlmin features are gone. htmlmin kept comments that start with `<!--!` and conditional comments such as `<!--[if mso]>`; fastmin removes them unless `keep_comments=True`, which keeps every comment. htmlmin also kept the whitespace of any element with a `pre` attribute and removed the attribute; fastmin treats `pre` as an ordinary attribute, so use a `<pre>` element or `@htmlmin.exempt` for preformatted text.
 
 
 Development
