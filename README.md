@@ -90,6 +90,21 @@ The output is smaller than htmlmin's and looks different. Attribute quotes are d
 Three htmlmin features are gone. htmlmin kept comments that start with `<!--!` and conditional comments such as `<!--[if mso]>`; fastmin removes them unless `keep_comments=True`, which keeps every comment. htmlmin also kept the whitespace of any element with a `pre` attribute and removed the attribute; fastmin treats `pre` as an ordinary attribute, so use a `<pre>` element or `@htmlmin.exempt` for preformatted text.
 
 
+Compared with 4.x
+-----------------
+Flask-HTMLmin 4.0.0 (htmlmin and cssmin) against 5.0.0 (fastmin 0.1.0), both with default options, on 1,113 public documentation pages (system docs, CUDA and Nsight docs, npm package docs and a sample of Rust's docs; 22 KB median, 46 MB in all). Measured through Flask's test client with an app that returns each page, on Python 3.14 and an i9-13900KF limited to 8 cores.
+
+| | 4.0.0 | 5.0.0 |
+|---|---|---|
+| Size saved | 5.2% | 12.2% |
+| Minify time per response, median | 1.9 ms | 0.4 ms |
+| Minify time per response, 95th percentile | 12 to 13 ms | 1.8 to 1.9 ms |
+| Requests per second, 1 thread | about 180 | about 1,040 |
+| Requests per second, 8 threads | about 175 | 3,100 to 3,400 |
+
+htmlmin is pure Python and holds the GIL, so 4.x gets nothing from more threads; fastmin releases the GIL while it minifies, so the rest of the app can run meanwhile. 28 of the pages (2.5%) were served unminified by 5.0.0 because their markup needs repairs browsers make that fastmin does not model (see [`docs/differences.md`](https://github.com/hamidfzm/fastmin/blob/main/docs/differences.md)); 4.0.0 minified them. Those pages count toward the size saved above.
+
+
 Development
 -----------
 
