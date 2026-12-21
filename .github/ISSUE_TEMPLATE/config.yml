@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Hamid Feizabadi
-    url: mailto:hamidfzm@gmail.com
-    about: Contact Hamid for unexpected issues
+  - name: Report a security vulnerability
+    url: https://github.com/hamidfzm/Flask-HTMLmin/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue (see SECURITY.md)
