@@ -18,7 +18,7 @@ python -m venv .venv
 
 ```bash
 .venv/bin/pytest                                         # Tests (test.py)
-.venv/bin/flake8 . --count --show-source --statistics    # Lint
+.venv/bin/flake8 . --extend-exclude .venv --count --show-source --statistics    # Lint
 .venv/bin/mypy --strict flask_htmlmin                    # Type check
 ```
 
@@ -28,7 +28,7 @@ The minifying itself is done by [fastmin](https://github.com/hamidfzm/fastmin); 
 
 ## Conventions
 
-- **Commits and PR titles**: [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `test:`, `ci:`, `chore:`). PRs are squash merged, so the PR title becomes the commit on `main`; CI checks the title and labels the PR for the release notes. A breaking change also needs `!` (e.g. `feat!:`), which the labeler turns into the `breaking` label.
+- **Commits and PR titles**: [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `test:`, `ci:`, `chore:`). PRs are squash merged, so the PR title becomes the commit on `main`; CI checks the title and labels the PR for the release notes (PRs from forks are labelled by hand). A breaking change also needs `!` in the title (e.g. `feat!:`) and the `breaking` label, which is added by hand.
 - **No new dependencies**: the package depends only on Flask and fastmin.
 - **Tests**: a change in behaviour needs a test in `test.py`.
 - **Types**: the package ships `py.typed` and is checked with `mypy --strict`; keep it passing.
@@ -54,4 +54,4 @@ The maintainer sets the version in `pyproject.toml` in a pull request, then runs
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the [MIT License](LICENSE).
+By contributing, you agree that your contributions will be licensed under the [BSD 3-Clause License](LICENSE).
