@@ -114,6 +114,8 @@ Development
     mypy --strict flask_htmlmin
 
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the conventions and how to send a change.
+
 TODO
 ----
 - [x] Test cases
