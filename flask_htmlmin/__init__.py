@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from typing import Any, TypeVar
+import re
 import warnings
 
 from flask import Flask, Response, request, current_app
@@ -12,6 +13,24 @@ _RENAMED: dict[str, Callable[[bool], dict[str, bool]]] = {
     'remove_comments': lambda v: {'keep_comments': not v},
     'disable_css_min': lambda v: {'minify_css': not v},
 }
+
+_META_CHARSET = re.compile(
+    rb'<meta[^<>]*charset\s*=\s*["\']?\s*([^\s"\'/<>;]+)', re.I)
+
+
+def _is_utf8(body: bytes) -> bool:
+    """
+    whether a page sent without a charset can be labelled UTF-8.
+    """
+    # a charset in the header would override the one the page names
+    if any(name.lower() not in (b'utf-8', b'utf8')
+           for name in _META_CHARSET.findall(body)):
+        return False
+    try:
+        body.decode()
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 class HTMLMIN:
@@ -71,9 +90,9 @@ class HTMLMIN:
             # read outside the try: errors from the app's own (streamed)
             # body must still surface as errors, not as an empty 200
             body = response.get_data()
+            if not charset and not _is_utf8(body):
+                return response
             try:
-                if not charset:
-                    body.decode()  # raises if the page is not UTF-8
                 html = fastmin.minify_html(body, **self.opts)
             except Exception:
                 # minifying is best effort, never turn a page into a 500

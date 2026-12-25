@@ -281,7 +281,6 @@ def test_html_without_charset_is_minified_as_utf8(client):
 @mark.parametrize('content_type, encoding', [
     ('text/html; charset=iso-8859-1', 'latin-1'),
     ('text/html; charset=utf-16', 'utf-16'),
-    ('text/html', 'latin-1'),
     ('text/plain; charset=utf-8', 'utf-8'),
     ('application/xhtml+xml; charset=utf-8', 'utf-8'),
 ])
@@ -291,3 +290,24 @@ def test_other_types_and_charsets_untouched(client, content_type, encoding):
     resp = client.post('/typed', data=body, content_type=content_type)
     assert resp.data == body
     assert resp.content_type == content_type
+
+
+@mark.parametrize('body', [
+    '<p>  &copy; caf\xe9  </p>'.encode('latin-1'),
+    '<meta charset="iso-2022-jp"><p>  \u65e5\u672c  '.encode('iso-2022-jp'),
+    b'<title>' + b'x' * 2000 + b'</title><meta http-equiv="Content-Type" '
+    b'content="text/html; charset=Shift_JIS"><p>  &copy;  </p>',
+], ids=['not-utf8', 'meta-charset', 'late-meta-http-equiv'])
+def test_undeclared_page_in_another_charset_untouched(client, caplog, body):
+    """ labelling it UTF-8 would override the charset the page names """
+    resp = client.post('/typed', data=body, content_type='text/html')
+    assert resp.data == body
+    assert resp.content_type == 'text/html'
+    assert not caplog.records
+
+
+def test_undeclared_page_with_utf8_meta_is_minified(client):
+    body = '<meta charset="UTF-8"><p>  caf\xe9  </p>'
+    resp = client.post('/typed', data=body, content_type='text/html')
+    assert len(resp.data) < len(body.encode())
+    assert resp.content_type == 'text/html; charset=utf-8'
