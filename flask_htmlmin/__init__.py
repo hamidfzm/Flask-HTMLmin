@@ -50,9 +50,12 @@ class HTMLMIN:
         minify response html to decrease traffic
         """
 
+        # fastmin writes entities as UTF-8, which garbles any other charset
+        charset = response.mimetype_params.get('charset', '')
         # a compressed body (gzip, br, ...) is not HTML until decoded, and
         # a 206 body is a byte range that Content-Range must still describe
-        if (response.content_type == 'text/html; charset=utf-8'
+        if ((response.mimetype or '').lower() == 'text/html'
+                and charset.lower() in ('', 'utf-8', 'utf8')
                 and not response.content_encoding
                 and response.status_code != 206):
             endpoint = request.endpoint or ''
@@ -69,6 +72,8 @@ class HTMLMIN:
             # body must still surface as errors, not as an empty 200
             body = response.get_data()
             try:
+                if not charset:
+                    body.decode()  # raises if the page is not UTF-8
                 html = fastmin.minify_html(body, **self.opts)
             except Exception:
                 # minifying is best effort, never turn a page into a 500
@@ -77,6 +82,9 @@ class HTMLMIN:
                     'serving unminified', request.path, exc_info=True)
                 return response
             response.set_data(html)
+            if not charset:
+                # undeclared, browsers would guess windows-1252
+                response.mimetype_params['charset'] = 'utf-8'
         return response
 
     def exempt(self, obj: F) -> F:

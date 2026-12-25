@@ -2,8 +2,8 @@ import gzip
 from io import BytesIO
 from json import loads
 
-from flask import Flask, Response, jsonify, send_file
-from pytest import fixture, raises
+from flask import Flask, Response, jsonify, request, send_file
+from pytest import fixture, mark, raises
 
 from flask_htmlmin import HTMLMIN
 
@@ -246,3 +246,48 @@ def test_htmx_row_partial_keeps_its_row(client):
 def test_escaped_noscript_end_stays_escaped(client):
     """ escaped </noscript> in an attribute must not become markup """
     assert client.get('/noscript').data == noscript_page.encode()
+
+
+@app.route('/typed', methods=['POST'])
+def typed():
+    """ serve the posted bytes under the posted Content-Type """
+    return Response(request.get_data(), content_type=request.content_type)
+
+
+@mark.parametrize('content_type', [
+    'text/html; charset=utf-8',
+    'text/html;charset=utf-8',
+    'text/html; charset=UTF-8',
+    'text/html; charset="utf-8"',
+    'text/html; charset=utf8',
+    'Text/HTML; charset=utf-8',
+    'text/html; charset=utf-8; profile=x',
+])
+def test_any_spelling_of_utf8_html_is_minified(client, content_type):
+    """ the header is matched by meaning, not as an exact string (#45) """
+    resp = client.post('/typed', data=html_resp, content_type=content_type)
+    assert resp.data == client.get('/').data
+    assert resp.content_type == content_type
+
+
+def test_html_without_charset_is_minified_as_utf8(client):
+    """ fastmin writes entities as UTF-8, which browsers must be told """
+    resp = client.post('/typed', data='<p>  &copy; caf\xe9  </p>',
+                       content_type='text/html')
+    assert resp.data == '<p>\xa9 caf\xe9'.encode()
+    assert resp.content_type == 'text/html; charset=utf-8'
+
+
+@mark.parametrize('content_type, encoding', [
+    ('text/html; charset=iso-8859-1', 'latin-1'),
+    ('text/html; charset=utf-16', 'utf-16'),
+    ('text/html', 'latin-1'),
+    ('text/plain; charset=utf-8', 'utf-8'),
+    ('application/xhtml+xml; charset=utf-8', 'utf-8'),
+])
+def test_other_types_and_charsets_untouched(client, content_type, encoding):
+    """ UTF-8 written into a page in another charset would garble it """
+    body = '<p>  &copy; caf\xe9  </p>'.encode(encoding)
+    resp = client.post('/typed', data=body, content_type=content_type)
+    assert resp.data == body
+    assert resp.content_type == content_type
