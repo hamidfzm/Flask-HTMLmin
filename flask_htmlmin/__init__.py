@@ -15,13 +15,15 @@ _RENAMED: dict[str, Callable[[bool], dict[str, bool]]] = {
 }
 
 _META_CHARSET = re.compile(
-    rb'<meta[^<>]*charset\s*=\s*["\']?\s*([^\s"\'/<>;]+)', re.I)
+    rb'<meta[^<>]*charset\s*=\s*(?:["\']\s*)?([^\s"\'/<>;]+)', re.I)
 
 
 def _is_utf8(body: bytes) -> bool:
     """
     whether a page sent without a charset can be labelled UTF-8.
     """
+    if b'\x1b' in body:
+        return False  # ISO-2022-JP: escape codes that pass for ASCII
     # a charset in the header would override the one the page names
     if any(name.lower() not in (b'utf-8', b'utf8')
            for name in _META_CHARSET.findall(body)):

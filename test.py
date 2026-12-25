@@ -1,6 +1,7 @@
 import gzip
 from io import BytesIO
 from json import loads
+from time import perf_counter
 
 from flask import Flask, Response, jsonify, request, send_file
 from pytest import fixture, mark, raises
@@ -297,7 +298,8 @@ def test_other_types_and_charsets_untouched(client, content_type, encoding):
     '<meta charset="iso-2022-jp"><p>  \u65e5\u672c  '.encode('iso-2022-jp'),
     b'<title>' + b'x' * 2000 + b'</title><meta http-equiv="Content-Type" '
     b'content="text/html; charset=Shift_JIS"><p>  &copy;  </p>',
-], ids=['not-utf8', 'meta-charset', 'late-meta-http-equiv'])
+    '<p>  \u65e5\u672c  '.encode('iso-2022-jp'),
+], ids=['not-utf8', 'meta-charset', 'late-meta-http-equiv', 'escape-coded'])
 def test_undeclared_page_in_another_charset_untouched(client, caplog, body):
     """ labelling it UTF-8 would override the charset the page names """
     resp = client.post('/typed', data=body, content_type='text/html')
@@ -311,3 +313,11 @@ def test_undeclared_page_with_utf8_meta_is_minified(client):
     resp = client.post('/typed', data=body, content_type='text/html')
     assert len(resp.data) < len(body.encode())
     assert resp.content_type == 'text/html; charset=utf-8'
+
+
+def test_charset_search_is_linear(client):
+    """ a run of spaces after charset= once took seconds for 31 KB """
+    body = b'<meta charset=' + b' ' * 32000 + b'<p>'
+    start = perf_counter()
+    client.post('/typed', data=body, content_type='text/html')
+    assert perf_counter() - start < 1
