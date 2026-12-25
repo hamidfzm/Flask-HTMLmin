@@ -52,7 +52,7 @@ class HTMLMIN:
 
         # a compressed body (gzip, br, ...) is not HTML until decoded, and
         # a 206 body is a byte range that Content-Range must still describe
-        if (response.content_type == 'text/html; charset=utf-8'
+        if ((response.mimetype or '').lower() == 'text/html'
                 and not response.content_encoding
                 and response.status_code != 206):
             endpoint = request.endpoint or ''
