@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from typing import Any, TypeVar
+import re
 import warnings
 
 from flask import Flask, Response, request, current_app
@@ -12,6 +13,26 @@ _RENAMED: dict[str, Callable[[bool], dict[str, bool]]] = {
     'remove_comments': lambda v: {'keep_comments': not v},
     'disable_css_min': lambda v: {'minify_css': not v},
 }
+
+_META_CHARSET = re.compile(
+    rb'<meta[^<>]*charset\s*=\s*(?:["\']\s*)?([^\s"\'/<>;]+)', re.I)
+
+
+def _is_utf8(body: bytes) -> bool:
+    """
+    whether a page sent without a charset can be labelled UTF-8.
+    """
+    if b'\x1b' in body:
+        return False  # ISO-2022-JP: escape codes that pass for ASCII
+    # a charset in the header would override the one the page names
+    if any(name.lower() not in (b'utf-8', b'utf8')
+           for name in _META_CHARSET.findall(body)):
+        return False
+    try:
+        body.decode()
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 class HTMLMIN:
@@ -50,9 +71,12 @@ class HTMLMIN:
         minify response html to decrease traffic
         """
 
+        # fastmin writes entities as UTF-8, which garbles any other charset
+        charset = response.mimetype_params.get('charset', '')
         # a compressed body (gzip, br, ...) is not HTML until decoded, and
         # a 206 body is a byte range that Content-Range must still describe
-        if (response.content_type == 'text/html; charset=utf-8'
+        if ((response.mimetype or '').lower() == 'text/html'
+                and charset.lower() in ('', 'utf-8', 'utf8')
                 and not response.content_encoding
                 and response.status_code != 206):
             endpoint = request.endpoint or ''
@@ -68,6 +92,8 @@ class HTMLMIN:
             # read outside the try: errors from the app's own (streamed)
             # body must still surface as errors, not as an empty 200
             body = response.get_data()
+            if not charset and not _is_utf8(body):
+                return response
             try:
                 html = fastmin.minify_html(body, **self.opts)
             except Exception:
@@ -77,6 +103,9 @@ class HTMLMIN:
                     'serving unminified', request.path, exc_info=True)
                 return response
             response.set_data(html)
+            if not charset:
+                # undeclared, browsers would guess windows-1252
+                response.mimetype_params['charset'] = 'utf-8'
         return response
 
     def exempt(self, obj: F) -> F:
